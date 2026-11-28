@@ -44,7 +44,7 @@ The setup will:
 
 - Update Termux packages
 - Upgrade installed packages
-- Install required dependencies
+- Install unzip and optional curl / jq dependencies
 - Refresh application shortcuts
 
 5. Add the Termux Widget
@@ -116,6 +116,17 @@ No manual extraction is required.
 
 ---
 
+## Downloading Applications
+
+Select 3 = Download apps to browse public GitHub repositories ending in `_android`.
+The default GitHub user is Regedit313. Change or restore the user from the download menu.
+A custom user is stored in zip2app.conf and preserved during updates.
+
+Select an app, then choose 1 = Install / Update, 2 = Download, or 3 = Download and install / update. Cancel with 0 or Enter.
+Installed apps are marked [Installed]; this does not indicate whether a newer version exists.
+Install / Update uses a temporary ZIP and installs only the selected app. Download saves the ZIP in zip_downloaded without installing. Download and install / update saves a copy there and installs the selected app. Saved ZIPs are not processed by option 1 unless manually copied to zip_files.
+If curl or jq is missing, run Setup (9). Manual ZIP installation remains available if unzip is installed.
+
 ## Updating Applications
 
 To update an application:
@@ -129,7 +140,9 @@ zip2app_android/zip_files
 
 1 = Install apps from zip files
 
-The previous installation will automatically be replaced.
+The previous installation will automatically be replaced. Data stored outside the app folder is preserved.
+
+zip2app itself can also be updated using option 1, from a manually downloaded ZIP or option 3. Its update runs last, using a temporary updater, and restarts zip2app. The zip_files and zip_downloaded folders and custom GitHub user are preserved.
 
 ---
 
@@ -137,9 +150,11 @@ The previous installation will automatically be replaced.
 
 1 = Install apps from zip files
 
+3 = Download apps
+
 9 = First-time Setup / Update Setup
 
-0 = Exit
+0 or Enter = Exit
 
 ---
 
@@ -166,6 +181,10 @@ zip2app_android/
 ---- zip2app.sh
 
 ---- zip2app_termuxshortcut.sh
+
+---- zip2app.conf (optional)
+
+---- zip_downloaded/
 
 ---- zip_files/
 
@@ -198,5 +217,6 @@ Uses:
 - Termux Widget
 - GitHub
 - unzip
+- curl and jq (optional GitHub downloads)
 
 zip2app_android provides a simple installation and update system for Android Termux applications distributed through GitHub ZIP downloads.
