@@ -159,15 +159,22 @@ browse_apps() {
             read -p "Press Enter to continue..."
             continue
         fi
-        archive="$work/$repo.zip"
-        if ! curl -fL --connect-timeout 15 --max-time 600 -o "$archive" "$url"; then
+        if ! (cd "$work" || exit 1; curl -fL -OJ --connect-timeout 15 --max-time 600 "$url"); then
             echo "Download failed."
             rm -rf "$work"
             read -p "Press Enter to continue..."
             continue
         fi
+        local -a downloaded=("$work"/*.zip)
+        archive="${downloaded[0]}"
+        if [ "${#downloaded[@]}" -ne 1 ] || [ ! -f "$archive" ]; then
+            echo "ZIP filename not received."
+            rm -rf "$work"
+            read -p "Press Enter to continue..."
+            continue
+        fi
         if [ "$action" != 1 ]; then
-            saved="$APP_DIR/zip_downloaded/$repo.zip"
+            saved="$APP_DIR/zip_downloaded/$(basename "$archive")"
             if save_download "$archive" "$saved"; then
                 echo "Saved in zip_downloaded/"
             else

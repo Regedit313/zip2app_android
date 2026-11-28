@@ -125,6 +125,7 @@ A custom user is stored in zip2app.conf and preserved during updates.
 Select an app, then choose 1 = Install / Update, 2 = Download, or 3 = Download and install / update. Cancel with 0 or Enter.
 Installed apps are marked [Installed]; this does not indicate whether a newer version exists.
 Install / Update uses a temporary ZIP and installs only the selected app. Download saves the ZIP in zip_downloaded without installing. Download and install / update saves a copy there and installs the selected app. Saved ZIPs are not processed by option 1 unless manually copied to zip_files.
+Downloaded archives retain the original ZIP filename supplied by GitHub, including the branch suffix, without repacking.
 If curl or jq is missing, run Setup (9). Manual ZIP installation remains available if unzip is installed.
 
 ## Updating Applications
