@@ -184,7 +184,7 @@ while true; do
             read -p "Press Enter to continue..."
             ;;
 
-        0)
+        0|"")
             clear
             exit 0
             ;;
