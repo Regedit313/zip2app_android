@@ -272,3 +272,7 @@ Uses:
 - curl and jq (optional GitHub downloads)
 
 zip2app_android provides a simple installation and update system for Android Termux applications distributed through GitHub ZIP downloads.
+
+## Update all apps (5)
+
+Select 5 from the main menu to list installed apps available in the configured public GitHub account. Confirm with 1 or return with 0 or Enter. All listed apps are downloaded and installed again from their default branches, even if already current. Uninstalled apps and repositories without apps are ignored. Downloads are temporary; zip_downloaded and zip_files are unchanged. Failed updates are reported and the remaining apps are processed. Shortcuts are refreshed after the batch. If zip2app is listed, it updates itself last and restarts. External app data is not touched by the installer.

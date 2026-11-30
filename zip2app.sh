@@ -89,28 +89,22 @@ download_ready() {
     command -v jq >/dev/null 2>&1
 }
 
-browse_apps() {
-    local user="$1" mode="${2:-apps}" page=1 response rows count choice repo branch name url tmp i
-    local heading filter prompt
-    case "$mode" in
-        apps) heading="Download apps"; filter=apps; prompt="Choose an app: " ;;
-        all) heading="All repositories"; filter=all; prompt="Choose a repository: " ;;
-        other) heading="Repositories without apps"; filter=other; prompt="Choose a repository: " ;;
-        *) return ;;
-    esac
-    local -a repos=() branches=()
+app_installed() {
+    [ -d "$ROOT_DIR/$1" ]
+}
+
+load_repositories() {
+    local user="$1" filter="$2" page=1 response rows count repo branch
     clear
     echo "Loading GitHub repositories..."
     while true; do
         if ! response=$(curl -fsSL --connect-timeout 15 --max-time 60 "https://api.github.com/users/$user/repos?per_page=100&page=$page&type=owner&sort=full_name&direction=asc"); then
             echo "Cannot access GitHub."
-            read -p "Press Enter to continue..."
-            return
+            return 1
         fi
         if ! rows=$(printf '%s' "$response" | jq -r --arg mode "$filter" '.[] | select(.name | test("^[A-Za-z0-9_.-]+$")) | select($mode == "all" or ($mode == "apps" and (.name | endswith("_android"))) or ($mode == "other" and (.name | endswith("_android") | not))) | [.name,.default_branch] | @tsv'); then
             echo "Cannot read GitHub list."
-            read -p "Press Enter to continue..."
-            return
+            return 1
         fi
         while IFS=$'\t' read -r repo branch; do
             [ -n "$repo" ] || continue
@@ -121,6 +115,120 @@ browse_apps() {
         [ "$count" -eq 100 ] || break
         page=$((page+1))
     done
+    return 0
+}
+
+download_archive() {
+    local user="$1" repo="$2" branch="$3" url
+    echo "Downloading $repo..."
+    url="https://github.com/$user/$repo/archive/refs/heads/$(jq -rn --arg b "$branch" '$b|@uri').zip"
+    work=$(mktemp -d "${TMPDIR:-$PREFIX/tmp}/zip2app.XXXXXX") || {
+        echo "Cannot create temporary folder."
+        return 1
+    }
+    if ! (cd "$work" || exit 1; curl -fL -OJ --connect-timeout 15 --max-time 600 "$url"); then
+        echo "Download failed."
+        rm -rf "$work"
+        return 1
+    fi
+    local -a downloaded=("$work"/*.zip)
+    archive="${downloaded[0]}"
+    if [ "${#downloaded[@]}" -ne 1 ] || [ ! -f "$archive" ]; then
+        echo "ZIP filename not received."
+        rm -rf "$work"
+        return 1
+    fi
+}
+
+update_all_apps() {
+    local user choice i repo work archive self_index="" updated=0 failed=0 self_download=""
+    local -a repos=() branches=() selected=() failures=()
+    clear
+    if ! download_ready || ! command -v unzip >/dev/null 2>&1; then
+        echo "Missing dependencies: curl / jq / unzip."
+        echo "Please run Setup / Update (9)."
+        read -p "Press Enter to continue..."
+        return
+    fi
+    user=$(github_user)
+    if ! load_repositories "$user" apps; then
+        read -p "Press Enter to continue..."
+        return
+    fi
+    clear
+    echo "Update all apps"
+    echo "GitHub: $user"
+    echo
+    for i in "${!repos[@]}"; do
+        repo="${repos[i]}"
+        app_installed "$repo" || continue
+        if [ "$repo" = zip2app_android ]; then
+            self_index="$i"
+        else
+            selected+=("$i")
+        fi
+    done
+    if [ -n "$self_index" ]; then selected+=("$self_index"); fi
+    if [ "${#selected[@]}" -eq 0 ]; then
+        echo "No installed apps found on GitHub."
+        read -p "Press Enter to continue..."
+        return
+    fi
+    for i in "${selected[@]}"; do
+        echo "${repos[i]%_android} [Installed]"
+    done
+    echo
+    echo "1) Update all apps"
+    echo "0) Back"
+    read -p "Choose what to do: " choice
+    [ "$choice" = 1 ] || return
+    clear
+    SELF_WORK=""
+    SELF_ZIP=""
+    for i in "${selected[@]}"; do
+        repo="${repos[i]}"
+        if download_archive "$user" "$repo" "${branches[i]}"; then
+            if install_zip "$archive" "$work/extract" "$repo"; then
+                if [ -n "$SELF_WORK" ]; then
+                    self_download="$work"
+                    continue
+                fi
+                updated=$((updated+1))
+            else
+                failures+=("$repo")
+            fi
+            rm -rf "$work"
+        else
+            failures+=("$repo")
+        fi
+    done
+    update_shortcuts
+    echo
+    echo "Updated: $updated"
+    echo "Failed: ${#failures[@]}"
+    for repo in "${failures[@]}"; do echo "Failed: $repo"; done
+    if [ -n "$SELF_WORK" ]; then
+        echo "zip2app update pending."
+        read -p "Press Enter to continue..."
+        exec bash "$SELF_WORK/update.sh" "$SELF_WORK" "$ROOT_SCRIPT" "$APP_SCRIPT" "$SELF_ZIP" "$self_download"
+    fi
+    read -p "Press Enter to continue..."
+}
+
+browse_apps() {
+    local user="$1" mode="${2:-apps}" page=1 response rows count choice repo branch name url tmp i
+    local heading filter prompt
+    case "$mode" in
+        apps) heading="Download apps"; filter=apps; prompt="Choose an app: " ;;
+        all) heading="All repositories"; filter=all; prompt="Choose a repository: " ;;
+        other) heading="Repositories without apps"; filter=other; prompt="Choose a repository: " ;;
+        *) return ;;
+    esac
+    local -a repos=() branches=()
+    if ! load_repositories "$user" "$filter"; then
+        read -p "Press Enter to continue..."
+        return
+    fi
     while true; do
         clear
         echo "$heading"
@@ -132,7 +240,7 @@ browse_apps() {
             name="${repos[i]}"
             if [ "$mode" = apps ]; then
                 name="${name%_android}"
-                if [ -d "$ROOT_DIR/${repos[i]}" ]; then
+                if app_installed "${repos[i]}"; then
                     name="$name [Installed]"
                 fi
             fi
@@ -152,7 +260,7 @@ browse_apps() {
         echo
         local action work archive saved verb
         if [ "$mode" = apps ]; then
-            if [ -d "$ROOT_DIR/$repo" ]; then
+            if app_installed "$repo"; then
                 verb="Update"
             else
                 verb="Install"
@@ -171,25 +279,7 @@ browse_apps() {
             action=2
         fi
         clear
-        echo "Downloading $repo..."
-        url="https://github.com/$user/$repo/archive/refs/heads/$(jq -rn --arg b "$branch" '$b|@uri').zip"
-        work=$(mktemp -d "${TMPDIR:-$PREFIX/tmp}/zip2app.XXXXXX")
-        if [ -z "$work" ]; then
-            echo "Cannot create temporary folder."
-            read -p "Press Enter to continue..."
-            continue
-        fi
-        if ! (cd "$work" || exit 1; curl -fL -OJ --connect-timeout 15 --max-time 600 "$url"); then
-            echo "Download failed."
-            rm -rf "$work"
-            read -p "Press Enter to continue..."
-            continue
-        fi
-        local -a downloaded=("$work"/*.zip)
-        archive="${downloaded[0]}"
-        if [ "${#downloaded[@]}" -ne 1 ] || [ ! -f "$archive" ]; then
-            echo "ZIP filename not received."
-            rm -rf "$work"
+        if ! download_archive "$user" "$repo" "$branch"; then
             read -p "Press Enter to continue..."
             continue
         fi
@@ -442,6 +532,7 @@ while true; do
     echo
     echo "1) Install apps from zip files"
     echo "3) Install / Download from GitHub"
+    echo "5) Update all apps from GitHub"
     echo "9) First-time Setup / Update Setup"
     echo "0) Exit"
     echo
@@ -496,6 +587,10 @@ while true; do
 
         3)
             download_menu
+            ;;
+
+        5)
+            update_all_apps
             ;;
 
         9)
