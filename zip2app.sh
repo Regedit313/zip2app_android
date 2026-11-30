@@ -208,8 +208,7 @@ update_all_apps() {
     echo "Failed: ${#failures[@]}"
     for repo in "${failures[@]}"; do echo "Failed: $repo"; done
     if [ -n "$SELF_WORK" ]; then
-        echo "zip2app update pending."
-        read -p "Press Enter to continue..."
+        echo "Updating zip2app..."
         exec bash "$SELF_WORK/update.sh" "$SELF_WORK" "$ROOT_SCRIPT" "$APP_SCRIPT" "$SELF_ZIP" "$self_download"
     fi
     read -p "Press Enter to continue..."
