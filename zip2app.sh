@@ -90,17 +90,24 @@ download_ready() {
 }
 
 browse_apps() {
-    local user="$1" page=1 response rows count choice repo branch name url tmp i
+    local user="$1" mode="${2:-apps}" page=1 response rows count choice repo branch name url tmp i
+    local heading filter prompt
+    case "$mode" in
+        apps) heading="Download apps"; filter=apps; prompt="Choose an app: " ;;
+        all) heading="All repositories"; filter=all; prompt="Choose a repository: " ;;
+        other) heading="Repositories without apps"; filter=other; prompt="Choose a repository: " ;;
+        *) return ;;
+    esac
     local -a repos=() branches=()
     clear
-    echo "Loading GitHub apps..."
+    echo "Loading GitHub repositories..."
     while true; do
         if ! response=$(curl -fsSL --connect-timeout 15 --max-time 60 "https://api.github.com/users/$user/repos?per_page=100&page=$page&type=owner&sort=full_name&direction=asc"); then
             echo "Cannot access GitHub."
             read -p "Press Enter to continue..."
             return
         fi
-        if ! rows=$(printf '%s' "$response" | jq -r '.[] | select(.name | test("^[A-Za-z0-9_.-]+_android$")) | [.name,.default_branch] | @tsv'); then
+        if ! rows=$(printf '%s' "$response" | jq -r --arg mode "$filter" '.[] | select(.name | test("^[A-Za-z0-9_.-]+$")) | select($mode == "all" or ($mode == "apps" and (.name | endswith("_android"))) or ($mode == "other" and (.name | endswith("_android") | not))) | [.name,.default_branch] | @tsv'); then
             echo "Cannot read GitHub list."
             read -p "Press Enter to continue..."
             return
@@ -116,19 +123,24 @@ browse_apps() {
     done
     while true; do
         clear
-        echo "Download apps"
+        echo "$heading"
         echo
-        [ "${#repos[@]}" -gt 0 ] || echo "No apps found."
+        if [ "${#repos[@]}" -eq 0 ]; then
+            if [ "$mode" = apps ]; then echo "No apps found."; else echo "No repositories found."; fi
+        fi
         for i in "${!repos[@]}"; do
-            name="${repos[i]%_android}"
-            if [ -d "$ROOT_DIR/${repos[i]}" ]; then
-                name="$name [Installed]"
+            name="${repos[i]}"
+            if [ "$mode" = apps ]; then
+                name="${name%_android}"
+                if [ -d "$ROOT_DIR/${repos[i]}" ]; then
+                    name="$name [Installed]"
+                fi
             fi
             echo "$((i+1))) $name"
         done
         echo
         echo "0) Back"
-        read -p "Choose an app: " choice
+        read -p "$prompt" choice
         case "$choice" in 0|"") return ;; esac
         [[ "$choice" =~ ^[1-9][0-9]{0,5}$ ]] || continue
         [ "$choice" -le "${#repos[@]}" ] || continue
@@ -136,20 +148,28 @@ browse_apps() {
         repo="${repos[i]}"
         branch="${branches[i]}"
         clear
-        echo "${repo%_android}"
+        if [ "$mode" = apps ]; then echo "${repo%_android}"; else echo "$repo"; fi
         echo
         local action work archive saved verb
-        if [ -d "$ROOT_DIR/$repo" ]; then
-            verb="Update"
+        if [ "$mode" = apps ]; then
+            if [ -d "$ROOT_DIR/$repo" ]; then
+                verb="Update"
+            else
+                verb="Install"
+            fi
+            echo "1) $verb"
+            echo "2) Download"
+            echo "3) Download and ${verb,,}"
+            echo "0) Back"
+            read -p "Choose what to do: " action
+            case "$action" in 1|2|3) ;; *) continue ;; esac
         else
-            verb="Install"
+            echo "1) Download"
+            echo "0) Back"
+            read -p "Choose what to do: " action
+            [ "$action" = 1 ] || continue
+            action=2
         fi
-        echo "1) $verb"
-        echo "2) Download"
-        echo "3) Download and ${verb,,}"
-        echo "0) Back"
-        read -p "Choose what to do: " action
-        case "$action" in 1|2|3) ;; *) continue ;; esac
         clear
         echo "Downloading $repo..."
         url="https://github.com/$user/$repo/archive/refs/heads/$(jq -rn --arg b "$branch" '$b|@uri').zip"
@@ -199,6 +219,24 @@ browse_apps() {
     done
 }
 
+browse_repositories() {
+    local user="$1" choice
+    while true; do
+        clear
+        echo "Browse repositories"
+        echo
+        echo "1) All repositories"
+        echo "2) Repositories without apps"
+        echo "0) Back"
+        read -p "Choose what to do: " choice
+        case "$choice" in
+            1) browse_apps "$user" all ;;
+            2) browse_apps "$user" other ;;
+            0|"") return ;;
+        esac
+    done
+}
+
 download_menu() {
     local choice user new_user
     if ! download_ready; then
@@ -211,17 +249,19 @@ download_menu() {
     while true; do
         clear
         user=$(github_user)
-        echo "Download apps"
+        echo "GitHub repositories"
         echo "GitHub: $user"
         echo
         echo "1) Browse apps"
-        echo "2) Change GitHub user"
-        echo "3) Restore default user"
+        echo "2) Browse repositories"
+        echo "3) Change GitHub user"
+        echo "4) Restore default user"
         echo "0) Back"
         read -p "Choose what to do: " choice
         case "$choice" in
             1) browse_apps "$user" ;;
-            2)
+            2) browse_repositories "$user" ;;
+            3)
                 clear
                 echo "Current: $user"
                 read -p "GitHub user (0 or Enter to cancel): " new_user
@@ -239,7 +279,7 @@ download_menu() {
                 fi
                 read -p "Press Enter to continue..."
                 ;;
-            3)
+            4)
                 clear
                 echo "Restore default: $DEFAULT_GITHUB_USER"
                 echo "1) Confirm"
@@ -401,7 +441,7 @@ while true; do
     echo "zip2app_android"
     echo
     echo "1) Install apps from zip files"
-    echo "3) Download apps"
+    echo "3) Install / Download from GitHub"
     echo "9) First-time Setup / Update Setup"
     echo "0) Exit"
     echo
@@ -483,7 +523,7 @@ while true; do
             pkg install jq -y
 
             if ! download_ready; then
-                echo "Download apps unavailable."
+                echo "GitHub repositories unavailable."
                 echo "Missing dependencies: curl / jq."
                 echo "ZIP installation remains available."
             fi

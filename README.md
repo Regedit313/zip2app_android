@@ -4,7 +4,7 @@
 
 zip2app_android is a simple installer for Android Termux applications.
 
-It automatically installs applications downloaded from GitHub ZIP files and creates shortcuts for use with the Termux Widget.
+It installs and updates Termux applications from local ZIP files or directly from GitHub, downloads public GitHub repositories, and creates shortcuts for use with the Termux Widget.
 
 Once configured, most applications can be launched directly from the Termux Widget or from dedicated 1x1 widget shortcuts without manually entering commands in Termux.
 
@@ -116,17 +116,60 @@ No manual extraction is required.
 
 ---
 
-## Downloading Applications
+## Install / Download from GitHub
 
-Select 3 = Download apps to browse public GitHub repositories ending in `_android`.
-The default GitHub user is Regedit313. Change or restore the user from the download menu.
-A custom user is stored in zip2app.conf and preserved during updates.
+Select `3) Install / Download from GitHub` in the main menu.
 
-Select an app, then choose 1 = Install / Update, 2 = Download, or 3 = Download and install / update. Cancel with 0 or Enter.
-Installed apps are marked [Installed]; this does not indicate whether a newer version exists.
-Install / Update uses a temporary ZIP and installs only the selected app. Download saves the ZIP in zip_downloaded without installing. Download and install / update saves a copy there and installs the selected app. Saved ZIPs are not processed by option 1 unless manually copied to zip_files.
-Downloaded archives retain the original ZIP filename supplied by GitHub, including the branch suffix, without repacking.
-If curl or jq is missing, run Setup (9). Manual ZIP installation remains available if unzip is installed.
+The GitHub menu contains:
+
+```text
+1) Browse apps
+2) Browse repositories
+3) Change GitHub user
+4) Restore default user
+0) Back
+```
+
+The default GitHub user is `Regedit313`. You can browse another user's public repositories without a token. A custom username is stored in `zip2app.conf` and preserved during updates. Restoring the default removes this configuration file.
+
+### Browse apps
+
+Lists public repositories ending in `_android`, in alphabetical order. Apps already present on the device are marked `[Installed]`. This indicates folder presence, not whether an update is available.
+
+Select an app to choose:
+
+- **1) Install / Update**: downloads a temporary ZIP and installs or replaces only the selected app. The menu displays Install or Update according to whether the app folder exists.
+- **2) Download**: saves the ZIP without installing it.
+- **3) Download and install / update**: saves the ZIP and installs or updates the selected app.
+- **0) Back** (or Enter): returns to the list.
+
+### Browse repositories
+
+```text
+1) All repositories
+2) Repositories without apps
+0) Back
+```
+
+All repositories lists every public repository of the selected user, including apps. Repositories without apps excludes names ending in `_android`.
+
+Both lists are alphabetical and offer only `1) Download` and `0) Back`. No installation or shortcut update is performed, even when downloading an app from All repositories.
+
+### Downloaded ZIP files
+
+All saved downloads go to:
+
+```text
+zip2app_android/zip_downloaded/
+```
+
+ZIP files retain the original filename supplied by GitHub, including the default branch suffix. They are not repacked. A download with the same filename replaces the previous saved copy.
+
+Option 1 does not process this folder. To install a saved app ZIP later, copy it into `zip_files/` first.
+
+GitHub browsing requires an internet connection, curl and jq. If either dependency is missing, run Setup (9). Local ZIP installation remains available if unzip is installed.
+
+---
 
 ## Updating Applications
 
@@ -141,9 +184,17 @@ zip2app_android/zip_files
 
 1 = Install apps from zip files
 
-The previous installation will automatically be replaced. Data stored outside the app folder is preserved.
+The previous installation will automatically be replaced. Data stored outside the app folder is preserved. Files stored inside a replaced application folder are not preserved.
 
-zip2app itself can also be updated using option 1, from a manually downloaded ZIP or option 3. Its update runs last, using a temporary updater, and restarts zip2app. The zip_files and zip_downloaded folders and custom GitHub user are preserved.
+### Updating zip2app itself
+
+Place the zip2app ZIP in `zip_files/` and run option 1, or select zip2app in Browse apps and choose Update or Download and update.
+
+Both the original GitHub ZIP and a flat ZIP containing `zip2app.sh` and `README.md` can be used. The script checks the new script's Bash syntax, then uses a temporary updater to replace both copies of `zip2app.sh` (at the root of internal storage and inside `zip2app_android/`). It restarts zip2app automatically after a successful update.
+
+When installing several local ZIPs, the self-update runs after the other archives have been processed. The `zip_files/` and `zip_downloaded/` folders and custom GitHub user are preserved. The successfully processed installation ZIP is removed; a separately saved download remains in `zip_downloaded/`.
+
+No manual replacement of the root script is required.
 
 ---
 
@@ -151,7 +202,7 @@ zip2app itself can also be updated using option 1, from a manually downloaded ZI
 
 1 = Install apps from zip files
 
-3 = Download apps
+3 = Install / Download from GitHub
 
 9 = First-time Setup / Update Setup
 
@@ -169,7 +220,7 @@ Every time zip2app starts, it automatically:
 - Cleans temporary files
 - Cleans invalid files from zip_files
 
-Only valid ZIP files should remain inside:
+Only files with a ZIP extension should remain inside:
 
 zip2app_android/zip_files
 
